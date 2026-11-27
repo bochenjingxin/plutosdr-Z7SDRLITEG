@@ -1,0 +1,14 @@
+# 编译产物
+build/
+hdl/projects/*/*.cache/
+hdl/projects/*/*.runs/
+hdl/projects/*/*.hw/
+hdl/projects/*/*.sim/
+hdl/projects/*/*.srcs/
+*.log
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

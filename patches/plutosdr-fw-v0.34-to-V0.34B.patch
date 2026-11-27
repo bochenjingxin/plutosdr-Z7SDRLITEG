@@ -1,0 +1,938 @@
+diff --git a/Makefile b/Makefile
+index c0bb761..f66620a 100644
+--- a/Makefile
++++ b/Makefile
+@@ -18,7 +18,7 @@ TOOLCHAIN_PATH = $(shell dirname $(TOOLCHAIN2))
+ 
+ 
+ NCORES = $(shell grep -c ^processor /proc/cpuinfo)
+-VIVADO_SETTINGS ?= /opt/Xilinx/Vivado/$(VIVADO_VERSION)/settings64.sh
++VIVADO_SETTINGS ?= /xilinx/Vivado/$(VIVADO_VERSION)/settings64.sh
+ VSUBDIRS = hdl buildroot linux u-boot-xlnx
+ 
+ VERSION=$(shell git describe --abbrev=4 --dirty --always --tags)
+@@ -61,7 +61,7 @@ all:
+ 	@echo "Invalid `TARGET variable ; valid values are: pluto, sidekiqz2" &&
+ 	exit 1
+ else
+-all: clean-build $(TARGETS) zip-all legal-info
++all: clean-build $(TARGETS) unify zip-all legal-info
+ endif
+ 
+ .NOTPARALLEL: all
+@@ -167,6 +167,23 @@ build/$(TARGET).frm: build/$(TARGET).itb
+ build/boot.frm: build/boot.bin build/uboot-env.bin scripts/target_mtd_info.key
+ 	cat $^ | tee $@ | md5sum | cut -d ' ' -f1 | tee -a $@
+ 
++### SD card boot files (copy to FAT32 SD card root) ###
++
++build/sd-card/BOOT.BIN: build/boot.bin
++	mkdir -p build/sd-card
++	cp $< $@
++
++build/sd-card/pluto.itb: build/$(TARGET).itb
++	mkdir -p build/sd-card
++	cp $< $@
++
++.PHONY: sd-card
++sd-card: build/sd-card/BOOT.BIN build/sd-card/pluto.itb
++	@echo "SD boot files ready in build/sd-card/ :"
++	@echo "  BOOT.BIN  (FSBL + u-boot)"
++	@echo "  pluto.itb (kernel + dtb + rootfs + fpga)"
++	@echo "Copy both files to the root of a FAT32 formatted SD card."
++
+ ### DFU update firmware file ###
+ 
+ build/%.dfu: build/%.bin
+@@ -190,7 +207,12 @@ clean:
+ 	make -C hdl clean
+ 	rm -f $(notdir $(wildcard build/*))
+ 	rm -rf build/*
+-
++	
++unify: build/boot.bin build/uboot-env.bin build/$(TARGET).itb
++	dd if=build/boot.bin of=build/unify.bin bs=128K seek=0
++	dd if=build/uboot-env.bin of=build/unify.bin bs=128K seek=8
++	dd if=build/$(TARGET).itb of=build/unify.bin bs=128K seek=16
++	
+ zip-all: $(TARGETS)
+ 	zip -j build/$(ZIP_ARCHIVE_PREFIX)-fw-$(VERSION).zip $^
+ 
+@@ -232,3 +254,4 @@ git-update-all:
+ 
+ git-pull:
+ 	git pull --recurse-submodules
++
+diff --git a/hdl/projects/pluto/system_bd.tcl b/hdl/projects/pluto/system_bd.tcl
+index fa47a84..139a525 100644
+--- a/hdl/projects/pluto/system_bd.tcl
++++ b/hdl/projects/pluto/system_bd.tcl
+@@ -1,6 +1,5 @@
+ # create board design
+ 
+-
+ source $ad_hdl_dir/projects/common/xilinx/adi_fir_filter_bd.tcl
+ 
+ # default ports
+@@ -36,9 +35,9 @@ ad_ip_instance processing_system7 sys_ps7
+ 
+ # ps7 settings
+ 
+-ad_ip_parameter sys_ps7 CONFIG.PCW_PRESET_BANK0_VOLTAGE {LVCMOS 1.8V}
++ad_ip_parameter sys_ps7 CONFIG.PCW_PRESET_BANK0_VOLTAGE {LVCMOS 3.3V}
+ ad_ip_parameter sys_ps7 CONFIG.PCW_PRESET_BANK1_VOLTAGE {LVCMOS 1.8V}
+-ad_ip_parameter sys_ps7 CONFIG.PCW_PACKAGE_NAME clg225
++ad_ip_parameter sys_ps7 CONFIG.PCW_PACKAGE_NAME clg484
+ ad_ip_parameter sys_ps7 CONFIG.PCW_USE_S_AXI_HP1 1
+ ad_ip_parameter sys_ps7 CONFIG.PCW_USE_S_AXI_HP2 1
+ ad_ip_parameter sys_ps7 CONFIG.PCW_EN_CLK1_PORT 1
+@@ -50,11 +49,23 @@ ad_ip_parameter sys_ps7 CONFIG.PCW_GPIO_EMIO_GPIO_IO 17
+ ad_ip_parameter sys_ps7 CONFIG.PCW_SPI1_PERIPHERAL_ENABLE 0
+ ad_ip_parameter sys_ps7 CONFIG.PCW_I2C0_PERIPHERAL_ENABLE 0
+ ad_ip_parameter sys_ps7 CONFIG.PCW_UART1_PERIPHERAL_ENABLE 1
+-ad_ip_parameter sys_ps7 CONFIG.PCW_UART1_UART1_IO {MIO 12 .. 13}
++ad_ip_parameter sys_ps7 CONFIG.PCW_UART1_UART1_IO {MIO 48 .. 49}
+ ad_ip_parameter sys_ps7 CONFIG.PCW_I2C1_PERIPHERAL_ENABLE 0
+ ad_ip_parameter sys_ps7 CONFIG.PCW_QSPI_PERIPHERAL_ENABLE 1
+ ad_ip_parameter sys_ps7 CONFIG.PCW_QSPI_GRP_SINGLE_SS_ENABLE 1
+-ad_ip_parameter sys_ps7 CONFIG.PCW_SD0_PERIPHERAL_ENABLE 0
++ad_ip_parameter sys_ps7 CONFIG.PCW_SD0_PERIPHERAL_ENABLE 1
++ad_ip_parameter sys_ps7 CONFIG.PCW_SD0_SD0_IO {MIO 40 .. 45}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_40_SLEW {fast}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_41_SLEW {fast}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_42_SLEW {fast}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_43_SLEW {fast}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_44_SLEW {fast}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_45_SLEW {fast}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_41_PULLUP {enabled}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_42_PULLUP {enabled}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_43_PULLUP {enabled}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_44_PULLUP {enabled}
++ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_45_PULLUP {enabled}
+ ad_ip_parameter sys_ps7 CONFIG.PCW_SPI0_PERIPHERAL_ENABLE 1
+ ad_ip_parameter sys_ps7 CONFIG.PCW_SPI0_SPI0_IO EMIO
+ ad_ip_parameter sys_ps7 CONFIG.PCW_TTC0_PERIPHERAL_ENABLE 0
+@@ -62,8 +73,16 @@ ad_ip_parameter sys_ps7 CONFIG.PCW_USE_FABRIC_INTERRUPT 1
+ ad_ip_parameter sys_ps7 CONFIG.PCW_USB0_PERIPHERAL_ENABLE 1
+ ad_ip_parameter sys_ps7 CONFIG.PCW_GPIO_MIO_GPIO_ENABLE 1
+ ad_ip_parameter sys_ps7 CONFIG.PCW_GPIO_MIO_GPIO_IO MIO
+-ad_ip_parameter sys_ps7 CONFIG.PCW_USB0_RESET_IO {MIO 52}
++ad_ip_parameter sys_ps7 CONFIG.PCW_USB0_RESET_IO {MIO 46}
+ ad_ip_parameter sys_ps7 CONFIG.PCW_USB0_RESET_ENABLE 1
++
++ad_ip_parameter sys_ps7 CONFIG.PCW_ENET0_PERIPHERAL_ENABLE 1
++ad_ip_parameter sys_ps7 CONFIG.PCW_ENET0_ENET0_IO {MIO 16 .. 27}
++ad_ip_parameter sys_ps7 CONFIG.PCW_ENET0_GRP_MDIO_ENABLE 1
++ad_ip_parameter sys_ps7 CONFIG.PCW_ENET0_GRP_MDIO_IO {MIO 52 .. 53}
++ad_ip_parameter sys_ps7 CONFIG.PCW_ENET0_RESET_IO {MIO 47}
++ad_ip_parameter sys_ps7 CONFIG.PCW_ENET0_RESET_ENABLE 1
++
+ ad_ip_parameter sys_ps7 CONFIG.PCW_IRQ_F2P_INTR 1
+ ad_ip_parameter sys_ps7 CONFIG.PCW_IRQ_F2P_MODE REVERSE
+ ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_0_PULLUP {enabled}
+@@ -74,10 +93,10 @@ ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_48_PULLUP {enabled}
+ ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_49_PULLUP {disabled}
+ ad_ip_parameter sys_ps7 CONFIG.PCW_MIO_53_PULLUP {enabled}
+ 
+-# DDR MT41K256M16 HA-125 (32M, 16bit, 8banks)
++# DDR MT41K256M16 HA-125 (1GB, 32bit)
+ 
+-ad_ip_parameter sys_ps7 CONFIG.PCW_UIPARAM_DDR_PARTNO {MT41K256M16 RE-125}
+-ad_ip_parameter sys_ps7 CONFIG.PCW_UIPARAM_DDR_BUS_WIDTH {16 Bit}
++ad_ip_parameter sys_ps7 CONFIG.PCW_UIPARAM_DDR_PARTNO {MT41J64M16 JT-125G}
++ad_ip_parameter sys_ps7 CONFIG.PCW_UIPARAM_DDR_BUS_WIDTH {32 Bit}
+ ad_ip_parameter sys_ps7 CONFIG.PCW_UIPARAM_DDR_USE_INTERNAL_VREF 0
+ ad_ip_parameter sys_ps7 CONFIG.PCW_UIPARAM_DDR_TRAIN_WRITE_LEVEL 1
+ ad_ip_parameter sys_ps7 CONFIG.PCW_UIPARAM_DDR_TRAIN_READ_GATE 1
+@@ -343,3 +362,4 @@ ad_cpu_interrupt ps-12 mb-12 axi_ad9361_dac_dma/irq
+ ad_cpu_interrupt ps-11 mb-11 axi_spi/ip2intc_irpt
+ 
+ 
++
+diff --git a/hdl/projects/pluto/system_constr.xdc b/hdl/projects/pluto/system_constr.xdc
+index 67a9558..b33e63d 100644
+--- a/hdl/projects/pluto/system_constr.xdc
++++ b/hdl/projects/pluto/system_constr.xdc
+@@ -1,209 +1,108 @@
+ # constraints
+ # ad9361 (SWAP == 0x1)
+ 
+-set_property  -dict {PACKAGE_PIN  L12  IOSTANDARD LVCMOS18 } [get_ports rx_clk_in]
+-set_property  -dict {PACKAGE_PIN  N13  IOSTANDARD LVCMOS18 } [get_ports rx_frame_in]
+-set_property  -dict {PACKAGE_PIN  H14  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[0]]
+-set_property  -dict {PACKAGE_PIN  J13  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[1]]
+-set_property  -dict {PACKAGE_PIN  G14  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[2]]
+-set_property  -dict {PACKAGE_PIN  H13  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[3]]
+-set_property  -dict {PACKAGE_PIN  G12  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[4]]
+-set_property  -dict {PACKAGE_PIN  H12  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[5]]
+-set_property  -dict {PACKAGE_PIN  G11  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[6]]
+-set_property  -dict {PACKAGE_PIN  J14  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[7]]
+-set_property  -dict {PACKAGE_PIN  J15  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[8]]
+-set_property  -dict {PACKAGE_PIN  K15  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[9]]
+-set_property  -dict {PACKAGE_PIN  H11  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[10]]
+-set_property  -dict {PACKAGE_PIN  J11  IOSTANDARD LVCMOS18 } [get_ports rx_data_in[11]]
+-
+-set_property  -dict {PACKAGE_PIN  P10  IOSTANDARD LVCMOS18} [get_ports tx_clk_out]
+-set_property  -dict {PACKAGE_PIN  L14  IOSTANDARD LVCMOS18} [get_ports tx_frame_out]
+-set_property  -dict {PACKAGE_PIN  P15  IOSTANDARD LVCMOS18} [get_ports tx_data_out[0]]
+-set_property  -dict {PACKAGE_PIN  R13  IOSTANDARD LVCMOS18} [get_ports tx_data_out[1]]
+-set_property  -dict {PACKAGE_PIN  R15  IOSTANDARD LVCMOS18} [get_ports tx_data_out[2]]
+-set_property  -dict {PACKAGE_PIN  P11  IOSTANDARD LVCMOS18} [get_ports tx_data_out[3]]
+-set_property  -dict {PACKAGE_PIN  R11  IOSTANDARD LVCMOS18} [get_ports tx_data_out[4]]
+-set_property  -dict {PACKAGE_PIN  R12  IOSTANDARD LVCMOS18} [get_ports tx_data_out[5]]
+-set_property  -dict {PACKAGE_PIN  P14  IOSTANDARD LVCMOS18} [get_ports tx_data_out[6]]
+-set_property  -dict {PACKAGE_PIN  P13  IOSTANDARD LVCMOS18} [get_ports tx_data_out[7]]
+-set_property  -dict {PACKAGE_PIN  N9   IOSTANDARD LVCMOS18} [get_ports tx_data_out[8]]
+-set_property  -dict {PACKAGE_PIN  M9   IOSTANDARD LVCMOS18} [get_ports tx_data_out[9]]
+-set_property  -dict {PACKAGE_PIN  R8   IOSTANDARD LVCMOS18} [get_ports tx_data_out[10]]
+-set_property  -dict {PACKAGE_PIN  R7   IOSTANDARD LVCMOS18} [get_ports tx_data_out[11]]
+-
+-set_property  -dict {PACKAGE_PIN  L15  IOSTANDARD LVCMOS18} [get_ports gpio_status[0]]
+-set_property  -dict {PACKAGE_PIN  M15  IOSTANDARD LVCMOS18} [get_ports gpio_status[1]]
+-set_property  -dict {PACKAGE_PIN  N11  IOSTANDARD LVCMOS18} [get_ports gpio_status[2]]
+-set_property  -dict {PACKAGE_PIN  N12  IOSTANDARD LVCMOS18} [get_ports gpio_status[3]]
+-set_property  -dict {PACKAGE_PIN  M10  IOSTANDARD LVCMOS18} [get_ports gpio_status[4]]
+-set_property  -dict {PACKAGE_PIN  M11  IOSTANDARD LVCMOS18} [get_ports gpio_status[5]]
+-set_property  -dict {PACKAGE_PIN  N7   IOSTANDARD LVCMOS18} [get_ports gpio_status[6]]
+-set_property  -dict {PACKAGE_PIN  N8   IOSTANDARD LVCMOS18} [get_ports gpio_status[7]]
+-
+-set_property  -dict {PACKAGE_PIN  F13  IOSTANDARD LVCMOS18} [get_ports gpio_ctl[0]]
+-set_property  -dict {PACKAGE_PIN  F14  IOSTANDARD LVCMOS18} [get_ports gpio_ctl[1]]
+-set_property  -dict {PACKAGE_PIN  G15  IOSTANDARD LVCMOS18} [get_ports gpio_ctl[2]]
+-set_property  -dict {PACKAGE_PIN  F15  IOSTANDARD LVCMOS18} [get_ports gpio_ctl[3]]
+-
+-set_property  -dict {PACKAGE_PIN  L13  IOSTANDARD LVCMOS18} [get_ports gpio_en_agc]
+-set_property  -dict {PACKAGE_PIN  P9   IOSTANDARD LVCMOS18} [get_ports gpio_resetb]
+-
+-set_property  -dict {PACKAGE_PIN  K12  IOSTANDARD LVCMOS18} [get_ports enable]
+-set_property  -dict {PACKAGE_PIN  K11  IOSTANDARD LVCMOS18} [get_ports txnrx]
+-
+-set_property  -dict {PACKAGE_PIN  M14  IOSTANDARD LVCMOS18 PULLTYPE PULLUP} [get_ports iic_scl]
+-set_property  -dict {PACKAGE_PIN  N14  IOSTANDARD LVCMOS18 PULLTYPE PULLUP} [get_ports iic_sda]
+-
+-set_property  -dict {PACKAGE_PIN  E12  IOSTANDARD LVCMOS18  PULLTYPE PULLUP} [get_ports spi_csn]
+-set_property  -dict {PACKAGE_PIN  E11  IOSTANDARD LVCMOS18} [get_ports spi_clk]
+-set_property  -dict {PACKAGE_PIN  E13  IOSTANDARD LVCMOS18} [get_ports spi_mosi]
+-set_property  -dict {PACKAGE_PIN  F12  IOSTANDARD LVCMOS18} [get_ports spi_miso]
+-
+-set_property  -dict {PACKAGE_PIN  R10  IOSTANDARD LVCMOS18} [get_ports pl_spi_clk_o]
+-set_property  -dict {PACKAGE_PIN  M12  IOSTANDARD LVCMOS18} [get_ports pl_spi_miso]
+-set_property  -dict {PACKAGE_PIN  K13  IOSTANDARD LVCMOS18} [get_ports pl_spi_mosi]
+-
+-set_property  -dict {PACKAGE_PIN  P8   IOSTANDARD LVCMOS18} [get_ports clk_out]
+-
+-create_clock -name rx_clk -period  16.27 [get_ports rx_clk_in]
++set_property -dict {PACKAGE_PIN W17  IOSTANDARD LVCMOS25} [get_ports rx_clk_in]
++set_property -dict {PACKAGE_PIN W16  IOSTANDARD LVCMOS25} [get_ports rx_frame_in]
++set_property -dict {PACKAGE_PIN AB20 IOSTANDARD LVCMOS25} [get_ports {rx_data_in[0]}]
++set_property -dict {PACKAGE_PIN AB19 IOSTANDARD LVCMOS25} [get_ports {rx_data_in[1]}]
++set_property -dict {PACKAGE_PIN AB21 IOSTANDARD LVCMOS25} [get_ports {rx_data_in[2]}]
++set_property -dict {PACKAGE_PIN AA21 IOSTANDARD LVCMOS25} [get_ports {rx_data_in[3]}]
++set_property -dict {PACKAGE_PIN Y21  IOSTANDARD LVCMOS25} [get_ports {rx_data_in[4]}]
++set_property -dict {PACKAGE_PIN Y20  IOSTANDARD LVCMOS25} [get_ports {rx_data_in[5]}]
++set_property -dict {PACKAGE_PIN AB22 IOSTANDARD LVCMOS25} [get_ports {rx_data_in[6]}]
++set_property -dict {PACKAGE_PIN AA22 IOSTANDARD LVCMOS25} [get_ports {rx_data_in[7]}]
++set_property -dict {PACKAGE_PIN W21  IOSTANDARD LVCMOS25} [get_ports {rx_data_in[8]}]
++set_property -dict {PACKAGE_PIN W20  IOSTANDARD LVCMOS25} [get_ports {rx_data_in[9]}]
++set_property -dict {PACKAGE_PIN V20  IOSTANDARD LVCMOS25} [get_ports {rx_data_in[10]}]
++set_property -dict {PACKAGE_PIN U20  IOSTANDARD LVCMOS25} [get_ports {rx_data_in[11]}]
++
++set_property -dict {PACKAGE_PIN Y18  IOSTANDARD LVCMOS25} [get_ports tx_clk_out]
++set_property -dict {PACKAGE_PIN Y19  IOSTANDARD LVCMOS25} [get_ports tx_frame_out]
++set_property -dict {PACKAGE_PIN AB17 IOSTANDARD LVCMOS25} [get_ports {tx_data_out[0]}]
++set_property -dict {PACKAGE_PIN AA17 IOSTANDARD LVCMOS25} [get_ports {tx_data_out[1]}]
++set_property -dict {PACKAGE_PIN AB16 IOSTANDARD LVCMOS25} [get_ports {tx_data_out[2]}]
++set_property -dict {PACKAGE_PIN AA16 IOSTANDARD LVCMOS25} [get_ports {tx_data_out[3]}]
++set_property -dict {PACKAGE_PIN W13  IOSTANDARD LVCMOS25} [get_ports {tx_data_out[4]}]
++set_property -dict {PACKAGE_PIN V13  IOSTANDARD LVCMOS25} [get_ports {tx_data_out[5]}]
++set_property -dict {PACKAGE_PIN Y15  IOSTANDARD LVCMOS25} [get_ports {tx_data_out[6]}]
++set_property -dict {PACKAGE_PIN W15  IOSTANDARD LVCMOS25} [get_ports {tx_data_out[7]}]
++set_property -dict {PACKAGE_PIN AA14 IOSTANDARD LVCMOS25} [get_ports {tx_data_out[8]}]
++set_property -dict {PACKAGE_PIN Y14  IOSTANDARD LVCMOS25} [get_ports {tx_data_out[9]}]
++set_property -dict {PACKAGE_PIN V17  IOSTANDARD LVCMOS25} [get_ports {tx_data_out[10]}]
++set_property -dict {PACKAGE_PIN U17  IOSTANDARD LVCMOS25} [get_ports {tx_data_out[11]}]
++
++
++set_property -dict {PACKAGE_PIN U6 IOSTANDARD LVCMOS25}   [get_ports {gpio_status[0]}]
++set_property -dict {PACKAGE_PIN U5 IOSTANDARD LVCMOS25}   [get_ports {gpio_status[1]}]
++set_property -dict {PACKAGE_PIN AB11 IOSTANDARD LVCMOS25} [get_ports {gpio_status[2]}]
++set_property -dict {PACKAGE_PIN Y11 IOSTANDARD LVCMOS25}  [get_ports {gpio_status[3]}]
++set_property -dict {PACKAGE_PIN W7 IOSTANDARD LVCMOS25}   [get_ports {gpio_status[4]}]
++set_property -dict {PACKAGE_PIN AA8 IOSTANDARD LVCMOS25}  [get_ports {gpio_status[5]}]
++set_property -dict {PACKAGE_PIN V10 IOSTANDARD LVCMOS25}  [get_ports {gpio_status[6]}]
++set_property -dict {PACKAGE_PIN AB7 IOSTANDARD LVCMOS25}  [get_ports {gpio_status[7]}]
++
++set_property -dict {PACKAGE_PIN Y8 IOSTANDARD LVCMOS25} [get_ports   {gpio_ctl[0]}]
++set_property -dict {PACKAGE_PIN AA9 IOSTANDARD LVCMOS25} [get_ports  {gpio_ctl[1]}]
++set_property -dict {PACKAGE_PIN AA11 IOSTANDARD LVCMOS25} [get_ports {gpio_ctl[2]}]
++set_property -dict {PACKAGE_PIN AB10 IOSTANDARD LVCMOS25} [get_ports {gpio_ctl[3]}]
++
++
++set_property -dict {PACKAGE_PIN AA12 IOSTANDARD LVCMOS25} [get_ports gpio_en_agc]
++set_property -dict {PACKAGE_PIN AB6 IOSTANDARD LVCMOS25}  [get_ports gpio_resetb]
++set_property -dict {PACKAGE_PIN AB12 IOSTANDARD LVCMOS25} [get_ports enable]
++set_property -dict {PACKAGE_PIN AB5 IOSTANDARD LVCMOS25}  [get_ports txnrx]
++set_property -dict {PACKAGE_PIN V7 IOSTANDARD LVCMOS25}   [get_ports spi_clk]
++set_property -dict {PACKAGE_PIN AB1 IOSTANDARD LVCMOS25}  [get_ports spi_mosi]
++set_property -dict {PACKAGE_PIN U10 IOSTANDARD LVCMOS25}  [get_ports spi_miso]
++set_property PACKAGE_PIN AB4 [get_ports spi_csn]
++set_property IOSTANDARD LVCMOS25 [get_ports spi_csn]
++set_property PULLUP true [get_ports spi_csn]
++
++
++set_property PACKAGE_PIN Y4 [get_ports iic_scl]
++set_property IOSTANDARD LVCMOS25 [get_ports iic_scl]
++set_property PULLUP true [get_ports iic_scl]
++set_property PACKAGE_PIN AA4 [get_ports iic_sda]
++set_property IOSTANDARD LVCMOS25 [get_ports iic_sda]
++set_property PULLUP true [get_ports iic_sda]
++
++set_property -dict {PACKAGE_PIN R6 IOSTANDARD LVCMOS25} [get_ports pl_spi_clk_o]
++set_property -dict {PACKAGE_PIN T4 IOSTANDARD LVCMOS25} [get_ports pl_spi_miso]
++set_property -dict {PACKAGE_PIN U4 IOSTANDARD LVCMOS25} [get_ports pl_spi_mosi]
++
++set_property -dict {PACKAGE_PIN Y6 IOSTANDARD LVCMOS25} [get_ports clk_out]
++
++set_property -dict {PACKAGE_PIN M21 IOSTANDARD LVCMOS33} [get_ports en_vctcxo]
++set_property -dict {PACKAGE_PIN J18 IOSTANDARD LVCMOS33} [get_ports en_vcc_plclk]
++set_property -dict {PACKAGE_PIN L21 IOSTANDARD LVCMOS33} [get_ports clk_sel]
++set_property -dict {PACKAGE_PIN K21 IOSTANDARD LVCMOS33} [get_ports en_fan]
++
++set_property IOSTANDARD LVCMOS33 [get_ports clk]
++set_property IOSTANDARD LVCMOS33 [get_ports rst_n]
++set_property IOSTANDARD LVCMOS33 [get_ports dac_clk]
++set_property IOSTANDARD LVCMOS33 [get_ports dac_sync]
++set_property IOSTANDARD LVCMOS33 [get_ports dac_dout]
++
++set_property PACKAGE_PIN M19 [get_ports clk]
++set_property PACKAGE_PIN M17 [get_ports rst_n]
++set_property PACKAGE_PIN N19 [get_ports dac_clk]
++set_property PACKAGE_PIN N20 [get_ports dac_sync]
++set_property PACKAGE_PIN R21 [get_ports dac_dout]
++
++create_clock -period 16.270 -name rx_clk [get_ports rx_clk_in]
+ 
+ # probably gone in 2016.4
+ 
+-create_clock -name clk_fpga_0 -period 10 [get_pins "i_system_wrapper/system_i/sys_ps7/inst/PS7_i/FCLKCLK[0]"]
+-create_clock -name clk_fpga_1 -period  5 [get_pins "i_system_wrapper/system_i/sys_ps7/inst/PS7_i/FCLKCLK[1]"]
++create_clock -period 10.000 -name clk_fpga_0 [get_pins {i_system_wrapper/system_i/sys_ps7/inst/PS7_i/FCLKCLK[0]}]
++create_clock -period 5.000 -name clk_fpga_1 [get_pins {i_system_wrapper/system_i/sys_ps7/inst/PS7_i/FCLKCLK[1]}]
+ 
+-create_clock -name spi0_clk      -period 40   [get_pins -hier */EMIOSPI0SCLKO]
++create_clock -period 40.000 -name spi0_clk [get_pins -hier */EMIOSPI0SCLKO]
+ 
+ set_input_jitter clk_fpga_0 0.3
+ set_input_jitter clk_fpga_1 0.15
+ 
+-set_property IOSTANDARD LVCMOS18 [get_ports *fixed_io_mio*]
+-set_property SLEW SLOW [get_ports *fixed_io_mio*]
+-set_property DRIVE 8 [get_ports *fixed_io_mio*]
+-set_property  -dict {PACKAGE_PIN D8   PULLTYPE PULLUP} [get_ports fixed_io_mio[ 0]]
+-set_property  -dict {PACKAGE_PIN A5   PULLTYPE PULLUP} [get_ports fixed_io_mio[ 1]]
+-set_property  -dict {PACKAGE_PIN A8                  } [get_ports fixed_io_mio[ 2]]
+-set_property  -dict {PACKAGE_PIN A7                  } [get_ports fixed_io_mio[ 3]]
+-set_property  -dict {PACKAGE_PIN C8                  } [get_ports fixed_io_mio[ 4]]
+-set_property  -dict {PACKAGE_PIN A9                  } [get_ports fixed_io_mio[ 5]]
+-set_property  -dict {PACKAGE_PIN A10                 } [get_ports fixed_io_mio[ 6]]
+-set_property  -dict {PACKAGE_PIN D9                  } [get_ports fixed_io_mio[ 7]]
+-set_property  -dict {PACKAGE_PIN B6                  } [get_ports fixed_io_mio[ 8]]
+-set_property  -dict {PACKAGE_PIN B5   PULLTYPE PULLUP} [get_ports fixed_io_mio[ 9]]
+-set_property  -dict {PACKAGE_PIN D6   PULLTYPE PULLUP} [get_ports fixed_io_mio[10]]
+-set_property  -dict {PACKAGE_PIN B10  PULLTYPE PULLUP} [get_ports fixed_io_mio[11]]
+-set_property  -dict {PACKAGE_PIN B7   PULLTYPE PULLUP} [get_ports fixed_io_mio[12]]
+-set_property  -dict {PACKAGE_PIN C6   PULLTYPE PULLUP} [get_ports fixed_io_mio[13]]
+-set_property  -dict {PACKAGE_PIN B9   PULLTYPE PULLUP} [get_ports fixed_io_mio[14]]
+-set_property  -dict {PACKAGE_PIN D10  PULLTYPE PULLUP} [get_ports fixed_io_mio[15]]
+-set_property  -dict {PACKAGE_PIN A15  PULLTYPE PULLUP} [get_ports fixed_io_mio[16]]
+-set_property  -dict {PACKAGE_PIN D11  PULLTYPE PULLUP} [get_ports fixed_io_mio[17]]
+-set_property  -dict {PACKAGE_PIN B15  PULLTYPE PULLUP} [get_ports fixed_io_mio[18]]
+-set_property  -dict {PACKAGE_PIN C12  PULLTYPE PULLUP} [get_ports fixed_io_mio[19]]
+-set_property  -dict {PACKAGE_PIN E15  PULLTYPE PULLUP} [get_ports fixed_io_mio[20]]
+-set_property  -dict {PACKAGE_PIN C11  PULLTYPE PULLUP} [get_ports fixed_io_mio[21]]
+-set_property  -dict {PACKAGE_PIN D15  PULLTYPE PULLUP} [get_ports fixed_io_mio[22]]
+-set_property  -dict {PACKAGE_PIN A14  PULLTYPE PULLUP} [get_ports fixed_io_mio[23]]
+-set_property  -dict {PACKAGE_PIN B14  PULLTYPE PULLUP} [get_ports fixed_io_mio[24]]
+-set_property  -dict {PACKAGE_PIN C14  PULLTYPE PULLUP} [get_ports fixed_io_mio[25]]
+-set_property  -dict {PACKAGE_PIN A13  PULLTYPE PULLUP} [get_ports fixed_io_mio[26]]
+-set_property  -dict {PACKAGE_PIN D14  PULLTYPE PULLUP} [get_ports fixed_io_mio[27]]
+-set_property  -dict {PACKAGE_PIN B12  PULLTYPE PULLUP} [get_ports fixed_io_mio[28]]
+-set_property  -dict {PACKAGE_PIN D13  PULLTYPE PULLUP} [get_ports fixed_io_mio[29]]
+-set_property  -dict {PACKAGE_PIN A12  PULLTYPE PULLUP} [get_ports fixed_io_mio[30]]
+-set_property  -dict {PACKAGE_PIN C13  PULLTYPE PULLUP} [get_ports fixed_io_mio[31]]
+-
+-set_property IOSTANDARD LVCMOS18 [get_ports *fixed_io_ps*]
+-set_property SLEW SLOW [get_ports *fixed_io_ps*]
+-set_property DRIVE 8 [get_ports *fixed_io_ps*]
+-set_property PACKAGE_PIN C7 [get_ports fixed_io_ps_clk]
+-set_property PACKAGE_PIN C9 [get_ports fixed_io_ps_porb]
+-
+-set_property IOSTANDARD SSTL15_T_DCI [get_ports *fixed_io_ddr_vr*]
+-set_property SLEW FAST [get_ports *fixed_io_ddr_vr*]
+-set_property PACKAGE_PIN H3 [get_ports fixed_io_ddr_vrp]
+-set_property PACKAGE_PIN J3 [get_ports fixed_io_ddr_vrn]
+-
+-set_property IOSTANDARD DIFF_SSTL15 [get_ports *ddr_ck*]
+-set_property SLEW FAST [get_ports *ddr_ck*]
+-set_property PACKAGE_PIN N3 [get_ports ddr_ck_p]
+-set_property PACKAGE_PIN N2 [get_ports ddr_ck_n]
+-
+-set_property IOSTANDARD SSTL15 [get_ports *ddr_addr*]
+-set_property SLEW SLOW [get_ports *ddr_addr*]
+-set_property PACKAGE_PIN P1 [get_ports ddr_addr[0]]
+-set_property PACKAGE_PIN N1 [get_ports ddr_addr[1]]
+-set_property PACKAGE_PIN M1 [get_ports ddr_addr[2]]
+-set_property PACKAGE_PIN M4 [get_ports ddr_addr[3]]
+-set_property PACKAGE_PIN P3 [get_ports ddr_addr[4]]
+-set_property PACKAGE_PIN P4 [get_ports ddr_addr[5]]
+-set_property PACKAGE_PIN P5 [get_ports ddr_addr[6]]
+-set_property PACKAGE_PIN M5 [get_ports ddr_addr[7]]
+-set_property PACKAGE_PIN P6 [get_ports ddr_addr[8]]
+-set_property PACKAGE_PIN N4 [get_ports ddr_addr[9]]
+-set_property PACKAGE_PIN J1 [get_ports ddr_addr[10]]
+-set_property PACKAGE_PIN L2 [get_ports ddr_addr[11]]
+-set_property PACKAGE_PIN M2 [get_ports ddr_addr[12]]
+-set_property PACKAGE_PIN K2 [get_ports ddr_addr[13]]
+-set_property PACKAGE_PIN K1 [get_ports ddr_addr[14]]
+-
+-set_property IOSTANDARD SSTL15 [get_ports *ddr_ba*]
+-set_property SLEW SLOW [get_ports *ddr_ba*]
+-set_property PACKAGE_PIN M6 [get_ports ddr_ba[0]]
+-set_property PACKAGE_PIN R1 [get_ports ddr_ba[1]]
+-set_property PACKAGE_PIN N6 [get_ports ddr_ba[2]]
+-
+-set_property IOSTANDARD SSTL15 [get_ports ddr_reset_n]
+-set_property SLEW FAST [get_ports ddr_reset_n]
+-set_property PACKAGE_PIN L4 [get_ports ddr_reset_n]
+-set_property IOSTANDARD SSTL15 [get_ports ddr_cs_n]
+-set_property SLEW SLOW [get_ports ddr_cs_n]
+-set_property PACKAGE_PIN R2 [get_ports ddr_cs_n]
+-set_property IOSTANDARD SSTL15 [get_ports ddr_ras_n]
+-set_property SLEW SLOW [get_ports ddr_ras_n]
+-set_property PACKAGE_PIN R6 [get_ports ddr_ras_n]
+-set_property IOSTANDARD SSTL15 [get_ports ddr_cas_n]
+-set_property SLEW SLOW [get_ports ddr_cas_n]
+-set_property PACKAGE_PIN R5 [get_ports ddr_cas_n]
+-set_property IOSTANDARD SSTL15 [get_ports ddr_we_n]
+-set_property SLEW SLOW [get_ports ddr_we_n]
+-set_property PACKAGE_PIN R3 [get_ports ddr_we_n]
+-set_property IOSTANDARD SSTL15 [get_ports ddr_cke]
+-set_property SLEW SLOW [get_ports ddr_cke]
+-set_property PACKAGE_PIN L3 [get_ports ddr_cke]
+-set_property IOSTANDARD SSTL15 [get_ports ddr_odt]
+-set_property SLEW SLOW [get_ports ddr_odt]
+-set_property PACKAGE_PIN K3 [get_ports ddr_odt]
+-
+-set_property IOSTANDARD SSTL15_T_DCI [get_ports *ddr_dq[*]]
+-set_property SLEW FAST [get_ports *ddr_dq[*]]
+-set_property PACKAGE_PIN D4 [get_ports ddr_dq[0]]
+-set_property PACKAGE_PIN A2 [get_ports ddr_dq[1]]
+-set_property PACKAGE_PIN C4 [get_ports ddr_dq[2]]
+-set_property PACKAGE_PIN C1 [get_ports ddr_dq[3]]
+-set_property PACKAGE_PIN B4 [get_ports ddr_dq[4]]
+-set_property PACKAGE_PIN A4 [get_ports ddr_dq[5]]
+-set_property PACKAGE_PIN C3 [get_ports ddr_dq[6]]
+-set_property PACKAGE_PIN A3 [get_ports ddr_dq[7]]
+-set_property PACKAGE_PIN E1 [get_ports ddr_dq[8]]
+-set_property PACKAGE_PIN D1 [get_ports ddr_dq[9]]
+-set_property PACKAGE_PIN E2 [get_ports ddr_dq[10]]
+-set_property PACKAGE_PIN E3 [get_ports ddr_dq[11]]
+-set_property PACKAGE_PIN F3 [get_ports ddr_dq[12]]
+-set_property PACKAGE_PIN G1 [get_ports ddr_dq[13]]
+-set_property PACKAGE_PIN H1 [get_ports ddr_dq[14]]
+-set_property PACKAGE_PIN H2 [get_ports ddr_dq[15]]
+-set_property IOSTANDARD SSTL15_T_DCI [get_ports *ddr_dm[*]]
+-set_property SLEW FAST [get_ports *ddr_dm[*]]
+-set_property PACKAGE_PIN B1 [get_ports ddr_dm[0]]
+-set_property PACKAGE_PIN D3 [get_ports ddr_dm[1]]
+-set_property IOSTANDARD DIFF_SSTL15_T_DCI [get_ports *ddr_dqs*]
+-set_property SLEW FAST [get_ports *ddr_dqs*]
+-set_property PACKAGE_PIN C2 [get_ports ddr_dqs_p[0]]
+-set_property PACKAGE_PIN B2 [get_ports ddr_dqs_n[0]]
+-set_property PACKAGE_PIN G2 [get_ports ddr_dqs_p[1]]
+-set_property PACKAGE_PIN F2 [get_ports ddr_dqs_n[1]]
+ 
+ set_false_path -from [get_pins {i_system_wrapper/system_i/axi_ad9361/inst/i_rx/i_up_adc_common/up_adc_gpio_out_int_reg[0]/C}]
+ set_false_path -from [get_pins {i_system_wrapper/system_i/axi_ad9361/inst/i_tx/i_up_dac_common/up_dac_gpio_out_int_reg[0]/C}]
+ 
++
+diff --git a/hdl/projects/pluto/system_project.tcl b/hdl/projects/pluto/system_project.tcl
+index 89d81a4..7b80f1e 100644
+--- a/hdl/projects/pluto/system_project.tcl
++++ b/hdl/projects/pluto/system_project.tcl
+@@ -3,7 +3,7 @@ source ../scripts/adi_env.tcl
+ source $ad_hdl_dir/projects/scripts/adi_project_xilinx.tcl
+ source $ad_hdl_dir/projects/scripts/adi_board.tcl
+ 
+-set p_device "xc7z010clg225-1"
++set p_device "xc7z020clg484-2"
+ adi_project pluto
+ 
+ adi_project_files pluto [list \
+diff --git a/hdl/projects/pluto/system_top.v b/hdl/projects/pluto/system_top.v
+index 2ba12ed..84231db 100644
+--- a/hdl/projects/pluto/system_top.v
++++ b/hdl/projects/pluto/system_top.v
+@@ -1,6 +1,6 @@
+ // ***************************************************************************
+ // ***************************************************************************
+-// Copyright 2014 - 2017 (c) Analog Devices, Inc. All rights reserved.
++// Copyright (C) 2014-2023 Analog Devices, Inc. All rights reserved.
+ //
+ // In this HDL repository, there are many different and unique modules, consisting
+ // of various HDL (Verilog or VHDL) components. The individual modules are
+@@ -37,57 +37,69 @@
+ 
+ module system_top (
+ 
+-  inout   [14:0]  ddr_addr,
+-  inout   [ 2:0]  ddr_ba,
+-  inout           ddr_cas_n,
+-  inout           ddr_ck_n,
+-  inout           ddr_ck_p,
+-  inout           ddr_cke,
+-  inout           ddr_cs_n,
+-  inout   [ 1:0]  ddr_dm,
+-  inout   [15:0]  ddr_dq,
+-  inout   [ 1:0]  ddr_dqs_n,
+-  inout   [ 1:0]  ddr_dqs_p,
+-  inout           ddr_odt,
+-  inout           ddr_ras_n,
+-  inout           ddr_reset_n,
+-  inout           ddr_we_n,
+-
+-  inout           fixed_io_ddr_vrn,
+-  inout           fixed_io_ddr_vrp,
+-  inout   [31:0]  fixed_io_mio,
+-  inout           fixed_io_ps_clk,
+-  inout           fixed_io_ps_porb,
+-  inout           fixed_io_ps_srstb,
+-
+-  inout           iic_scl,
+-  inout           iic_sda,
+-
+-  input           rx_clk_in,
+-  input           rx_frame_in,
+-  input   [11:0]  rx_data_in,
+-  output          tx_clk_out,
+-  output          tx_frame_out,
+-  output  [11:0]  tx_data_out,
+-
+-  output          enable,
+-  output          txnrx,
+-  input           clk_out,
+-
+-  inout           gpio_resetb,
+-  inout           gpio_en_agc,
+-  inout   [ 3:0]  gpio_ctl,
+-  inout   [ 7:0]  gpio_status,
+-
+-  output          spi_csn,
+-  output          spi_clk,
+-  output          spi_mosi,
+-  input           spi_miso,
+-
+-  output          pl_spi_clk_o,
+-  output          pl_spi_mosi,
+-  input           pl_spi_miso);
++	inout   [14:0]  ddr_addr,
++	inout   [ 2:0]  ddr_ba,
++	inout           ddr_cas_n,
++	inout           ddr_ck_n,
++	inout           ddr_ck_p,
++	inout           ddr_cke,
++	inout           ddr_cs_n,
++	inout   [ 3:0]  ddr_dm,
++	inout   [31:0]  ddr_dq,
++	inout   [ 3:0]  ddr_dqs_n,
++	inout   [ 3:0]  ddr_dqs_p,
++	inout           ddr_odt,
++	inout           ddr_ras_n,
++	inout           ddr_reset_n,
++	inout           ddr_we_n,
+ 
++	inout           fixed_io_ddr_vrn,
++	inout           fixed_io_ddr_vrp,
++	inout   [31:0]  fixed_io_mio,
++	inout           fixed_io_ps_clk,
++	inout           fixed_io_ps_porb,
++	inout           fixed_io_ps_srstb,
++
++	inout           iic_scl,
++	inout           iic_sda,
++
++	input           rx_clk_in,
++	input           rx_frame_in,
++	input   [11:0]  rx_data_in,
++	output          tx_clk_out,
++	output          tx_frame_out,
++	output  [11:0]  tx_data_out,
++
++	output          enable,
++	output          txnrx,
++	input           clk_out,
++
++	inout           gpio_resetb,
++	inout           gpio_en_agc,
++	inout   [ 3:0]  gpio_ctl,
++	inout   [ 7:0]  gpio_status,
++
++    output          spi_csn,
++	output          spi_clk,
++	output          spi_mosi,
++	input           spi_miso,
++
++	output          pl_spi_clk_o,
++	output          pl_spi_mosi,
++	input           pl_spi_miso,
++	
++	output 		  clk_sel,
++	output		  en_vctcxo,
++	output		  en_vcc_plclk,
++	output		  en_fan,
++	
++	input clk,//50M clock
++	input rst_n,//resetn
++	output dac_clk,//dac clock1
++	output dac_dout,//dac data1
++	output dac_sync//dac cs1
++  
++);
+   // internal signals
+ 
+   wire    [16:0]  gpio_i;
+@@ -96,7 +108,9 @@ module system_top (
+ 
+   // instantiations
+ 
+-  ad_iobuf #(.DATA_WIDTH(14)) i_iobuf (
++  ad_iobuf #(
++    .DATA_WIDTH(14)
++  ) i_iobuf (
+     .dio_t (gpio_t[13:0]),
+     .dio_i (gpio_o[13:0]),
+     .dio_o (gpio_i[13:0]),
+@@ -106,7 +120,10 @@ module system_top (
+               gpio_status}));     //  7: 0
+ 
+   assign gpio_i[16:14] = gpio_o[16:14];
+-
++  assign clk_sel=1'b1;
++  assign en_vctcxo=1'b1;
++  assign en_vcc_plclk=1'b1;
++  assign en_fan=1'b1;
+   system_wrapper i_system_wrapper (
+     .ddr_addr (ddr_addr),
+     .ddr_ba (ddr_ba),
+@@ -164,7 +181,147 @@ module system_top (
+     .up_enable (gpio_o[15]),
+     .up_txnrx (gpio_o[16]));
+ 
+-endmodule
++parameter DAC_OUT=12'd1861;
++ reg  spi_clk_reg;
++ reg [1:0]counter_div_clk_reg;
++ assign dac_clk=spi_clk_reg;
++ 
++ always @(posedge clk, negedge rst_n) begin
++    if(!rst_n)begin
++        spi_clk_reg<=1'b0;
++        counter_div_clk_reg<='d0;
++    end
++    else begin
++        if(counter_div_clk_reg<'d3)counter_div_clk_reg<=counter_div_clk_reg+1'b1;
++        else begin
++            counter_div_clk_reg<='d0;
++            spi_clk_reg<=~spi_clk_reg;
++        end
++    end
++end
++ //parameter define
++//spi sample BIT state
++parameter SPI_STATE_IDLE='d0;
++parameter SPI_STATE_BIT1='d1;
++parameter SPI_STATE_BIT2='d2;
++parameter SPI_STATE_BIT3='d3;
++parameter SPI_STATE_BIT4='d4;
++parameter SPI_STATE_BIT5='d5;
++parameter SPI_STATE_BIT6='d6;
++parameter SPI_STATE_BIT7='d7;
++parameter SPI_STATE_BIT8='d8;
++parameter SPI_STATE_BIT9='d9;
++parameter SPI_STATE_BIT10='d10;
++parameter SPI_STATE_BIT11='d11;
++parameter SPI_STATE_BIT12='d12;
++parameter SPI_STATE_BIT13='d13;
++parameter SPI_STATE_BIT14='d14;
++parameter SPI_STATE_BIT15='d15;
++parameter SPI_STATE_BIT16='d16;
++parameter SPI_STATE_STOP='d17;
++//spi data width 16bit
++parameter  SPI_DATA_WIDTH='d16;
++//reg define
++reg [4:0]state_spi_reg; 
++reg [15:0]dac_reg;
++reg dac_dout_reg;
++reg spi_sync_reg;
++reg output_done_reg;
++ 
++assign dac_dout=dac_dout_reg;
++assign dac_sync=spi_sync_reg;
++//state machine，output 16bit spi seral data
++always @(posedge dac_clk, negedge rst_n) begin
++    if(!rst_n)begin
++        state_spi_reg<=SPI_STATE_IDLE;
++        dac_reg<='d0;
++        spi_sync_reg<='b0;
++        dac_dout_reg<=1'b0;
++        output_done_reg<=1'b0;
++    end
++    else begin
++        case(state_spi_reg)//空闲，拉高 sync
++        SPI_STATE_IDLE:begin
++            state_spi_reg<=SPI_STATE_BIT1;
++            dac_reg<={2'b00,DAC_OUT,2'b00};
++            spi_sync_reg<='b1;
++            dac_dout_reg<=1'b0;
++            output_done_reg<='b0;
++        end
++        SPI_STATE_BIT1:begin//BIT1输出，同时拉低sync
++            state_spi_reg<=SPI_STATE_BIT2;
++            dac_dout_reg<=dac_reg[15];
++            spi_sync_reg<='b0;
++        end
++        SPI_STATE_BIT2:begin
++            state_spi_reg<=SPI_STATE_BIT3;
++            dac_dout_reg<=dac_reg[14];
++        end
++         SPI_STATE_BIT3:begin
++            state_spi_reg<=SPI_STATE_BIT4;
++            dac_dout_reg<=dac_reg[13];
++        end
++        SPI_STATE_BIT4:begin
++            state_spi_reg<=SPI_STATE_BIT5;
++            dac_dout_reg<=dac_reg[12];
++        end       
++         SPI_STATE_BIT5:begin
++            state_spi_reg<=SPI_STATE_BIT6;
++            dac_dout_reg<=dac_reg[11];
++        end
++        SPI_STATE_BIT6:begin
++            state_spi_reg<=SPI_STATE_BIT7;
++            dac_dout_reg<=dac_reg[10];
++        end
++         SPI_STATE_BIT7:begin
++            state_spi_reg<=SPI_STATE_BIT8;
++            dac_dout_reg<=dac_reg[9];
++        end
++        SPI_STATE_BIT8:begin
++            state_spi_reg<=SPI_STATE_BIT9;
++            dac_dout_reg<=dac_reg[8];
++        end   
++         SPI_STATE_BIT9:begin
++            state_spi_reg<=SPI_STATE_BIT10;
++            dac_dout_reg<=dac_reg[7];
++        end
++        SPI_STATE_BIT10:begin
++            state_spi_reg<=SPI_STATE_BIT11;
++            dac_dout_reg<=dac_reg[6];
++        end
++         SPI_STATE_BIT11:begin
++            state_spi_reg<=SPI_STATE_BIT12;
++            dac_dout_reg<=dac_reg[5];
++        end
++        SPI_STATE_BIT12:begin
++            state_spi_reg<=SPI_STATE_BIT13;
++            dac_dout_reg<=dac_reg[4];
++        end       
++         SPI_STATE_BIT13:begin
++            state_spi_reg<=SPI_STATE_BIT14;
++            dac_dout_reg<=dac_reg[3];
++        end
++        SPI_STATE_BIT14:begin
++            state_spi_reg<=SPI_STATE_BIT15;
++            dac_dout_reg<=dac_reg[2];
++        end
++         SPI_STATE_BIT15:begin
++            state_spi_reg<=SPI_STATE_BIT16;
++            dac_dout_reg<=dac_reg[1];
++        end
++        SPI_STATE_BIT16:begin
++            state_spi_reg<=SPI_STATE_STOP;
++            dac_dout_reg<=dac_reg[0];
++        end 
++        SPI_STATE_STOP:begin//停止，拉高sync
++            state_spi_reg<=SPI_STATE_IDLE;
++            spi_sync_reg<='b1;
++            dac_dout_reg<=1'b0;
++            output_done_reg<='b1;
++        end                   
++        default:;
++        endcase
++    end
++end      
+ 
+-// ***************************************************************************
+-// ***************************************************************************
++endmodule
+diff --git a/linux/arch/arm/boot/dts/zynq-pluto-sdr.dtsi b/linux/arch/arm/boot/dts/zynq-pluto-sdr.dtsi
+index e936f48..95ccc41 100644
+--- a/linux/arch/arm/boot/dts/zynq-pluto-sdr.dtsi
++++ b/linux/arch/arm/boot/dts/zynq-pluto-sdr.dtsi
+@@ -50,12 +50,23 @@
+ };
+ 
+ &usb0 {
+-	xlnx,phy-reset-gpio = <&gpio0 52 0>;
++	xlnx,phy-reset-gpio = <&gpio0 46 0>;
+ 	dr_mode = "otg";
+ 	status = "okay";
+ 	usb-phy = <&usb_phy0>;
+ };
+ 
++&gem0 {
++       status = "okay";
++       phy-mode = "rgmii-id";
++       phy-handle = <&ethernet_phy>;
++
++       ethernet_phy: ethernet-phy@1 {
++               reg = <1>;
++               device_type = "ethernet-phy";
++       };
++};
++
+ &qspi {
+ 	status = "okay";
+ 	is-dual = <0>;
+@@ -170,7 +181,8 @@
+ 		};
+ 
+ 		cf_ad9364_dac_core_0: cf-ad9361-dds-core-lpc@79024000 {
+-			compatible = "adi,axi-ad9364-dds-6.00.a";
++			/* 2R2T: 必须用 ad9361-dds 兼容串, 否则只注册 TX1 两个通道 */
++			compatible = "adi,axi-ad9361-dds-6.00.a";
+ 			reg = <0x79024000 0x1000>;
+ 			clocks = <&adc0_ad9364 13>;
+ 			clock-names = "sampl_clk";
+@@ -195,7 +207,9 @@
+ 		#size-cells = <0>;
+ 		#clock-cells = <1>;
+ 		compatible = "adi,ad9363a";
+-
++		
++		adi,2rx-2tx-mode-enable;   /* 新增 */
++		
+ 		/* SPI Setup */
+ 		reg = <0>;
+ 		spi-cpha;
+@@ -219,7 +233,7 @@
+ 		adi,pp-rx-swap-enable;
+ 		adi,rx-frame-pulse-mode-enable;
+ 
+-		adi,xo-disable-use-ext-refclk-enable;
++		//adi,xo-disable-use-ext-refclk-enable;
+ 
+ 		/* Enable CMOS Mode */
+ 		adi,full-port-enable;
+@@ -423,3 +437,14 @@
+ 
+ 	};
+ };
++
++
++&uart0 {
++	status = "disabled";
++};
++
++&uart1 {
++	status = "okay";
++};
++
++
+diff --git a/linux/arch/arm/configs/zynq_pluto_defconfig b/linux/arch/arm/configs/zynq_pluto_defconfig
+index ca72dd9..19816e2 100644
+--- a/linux/arch/arm/configs/zynq_pluto_defconfig
++++ b/linux/arch/arm/configs/zynq_pluto_defconfig
+@@ -92,6 +92,7 @@ CONFIG_NETDEVICES=y
+ # CONFIG_NET_VENDOR_AQUANTIA is not set
+ # CONFIG_NET_VENDOR_ARC is not set
+ # CONFIG_NET_VENDOR_BROADCOM is not set
++CONFIG_MACB=y
+ # CONFIG_NET_VENDOR_CIRRUS is not set
+ # CONFIG_NET_VENDOR_EZCHIP is not set
+ # CONFIG_NET_VENDOR_FARADAY is not set
+@@ -116,6 +117,7 @@ CONFIG_NETDEVICES=y
+ # CONFIG_NET_VENDOR_VIA is not set
+ # CONFIG_NET_VENDOR_WIZNET is not set
+ # CONFIG_NET_VENDOR_XILINX is not set
++CONFIG_REALTEK_PHY=y
+ CONFIG_USB_RTL8152=y
+ CONFIG_USB_LAN78XX=y
+ CONFIG_USB_USBNET=y
+diff --git a/u-boot-xlnx/arch/arm/dts/zynq-pluto-sdr.dts b/u-boot-xlnx/arch/arm/dts/zynq-pluto-sdr.dts
+index c618d98..2f958d5 100644
+--- a/u-boot-xlnx/arch/arm/dts/zynq-pluto-sdr.dts
++++ b/u-boot-xlnx/arch/arm/dts/zynq-pluto-sdr.dts
+@@ -70,8 +70,13 @@
+ 	status = "okay";
+ };
+ 
++&sdhci0 {
++	status = "okay";
++};
++
+ &usb0 {
+ 	status = "okay";
+ 	dr_mode = "host";
+ 	usb-phy = <&usb_phy0>;
+ };
++
+diff --git a/u-boot-xlnx/configs/zynq_pluto_defconfig b/u-boot-xlnx/configs/zynq_pluto_defconfig
+index 0daf462..36e2842 100644
+--- a/u-boot-xlnx/configs/zynq_pluto_defconfig
++++ b/u-boot-xlnx/configs/zynq_pluto_defconfig
+@@ -14,6 +14,7 @@ CONFIG_SYS_PROMPT="Pluto> "
+ # CONFIG_CMD_IMLS is not set
+ # CONFIG_CMD_XIMG is not set
+ # CONFIG_CMD_FLASH is not set
++CONFIG_CMD_MMC=y
+ CONFIG_CMD_SF=y
+ CONFIG_CMD_SPI=y
+ CONFIG_CMD_USB=y
+@@ -30,6 +31,7 @@ CONFIG_CMD_FAT=y
+ CONFIG_CMD_FS_GENERIC=y
+ CONFIG_OF_EMBED=y
+ CONFIG_SPL_DM_SEQ_ALIAS=y
++CONFIG_ZYNQ_SDHCI=y
+ CONFIG_LED=y
+ CONFIG_LED_GPIO=y
+ CONFIG_SPI_FLASH=y
+@@ -54,3 +56,4 @@ CONFIG_G_DNL_VENDOR_NUM=0x0456
+ CONFIG_G_DNL_PRODUCT_NUM=0xb674
+ CONFIG_REGEX=y
+ CONFIG_LIB_RAND=y
++
+diff --git a/u-boot-xlnx/include/configs/zynq-common.h b/u-boot-xlnx/include/configs/zynq-common.h
+index c0e9a47..6954967 100644
+--- a/u-boot-xlnx/include/configs/zynq-common.h
++++ b/u-boot-xlnx/include/configs/zynq-common.h
+@@ -352,6 +352,14 @@
+ 		"run read_sf && run adi_loadvals; " \
+ 		"envversion;setenv bootargs console=ttyPS0,115200 maxcpus=${maxcpus} rootfstype=ramfs root=/dev/ram0 rw quiet loglevel=4 uboot=\"${uboot-version}\" && " \
+ 		"bootm ${fit_load_address}#${fit_config} || set stdout serial@e0001000;echo BOOT failed entering DFU mode ... && sf protect lock 0 100000 && run dfu_sf \0" \
++	"sdboot=adi_hwref;echo Copying Linux from SD to RAM... && " \
++		"mmc dev 0 && " \
++		"load mmc 0 ${fit_load_address} pluto.itb && " \
++		"if run adi_loadvals; then " \
++		"echo Loaded AD936x refclk frequency and model into devicetree; " \
++		"fi; " \
++		"envversion;setenv bootargs console=ttyPS0,115200 maxcpus=${maxcpus} rootfstype=ramfs root=/dev/ram0 rw earlyprintk uboot=\"${uboot-version}\" && " \
++		"bootm ${fit_load_address}#${fit_config} || echo BOOT failed - check pluto.itb on SD card FAT partition\0" \
+ 	"jtagboot=env default -a;sf probe && sf protect unlock 0 100000 && run dfu_sf; \0" \
+ 	"uenvboot=" \
+ 		"if run loadbootenv; then " \
+@@ -568,3 +576,4 @@
+ #define CONFIG_SYS_UBOOT_START	CONFIG_SYS_TEXT_BASE
+ 
+ #endif /* __CONFIG_ZYNQ_COMMON_H */
++
