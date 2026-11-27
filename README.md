@@ -105,7 +105,24 @@ Compared with upstream v0.34, V0.34B **modifies only 10 files**; everything else
 | 9 | `u-boot-xlnx/include/configs/zynq-common.h` | U-Boot | 新增 / add sdboot 环境 / environment，从 SD 卡加载 / load pluto.itb from SD |
 | 10 | `Makefile` | 构建 / Build | Vivado 路径 / path、新增 / new unify / sd-card 目标 / targets |
 
-### 5.1 本仓库内容 / Repository Contents
+### 5.1 移植方式与工程边界 / Port Method and Scope
+
+本仓库**只提供增量修改**，不是可直接编译的完整固件工程。使用方式如下：
+
+This repository **provides only the incremental modifications**; it is not a complete, directly buildable firmware tree. The workflow is:
+
+1. 从 plutosdr 官方源码仓库下载完整的 V0.34 版本（`git clone --recursive` 后 `git checkout v0.34`，含 hdl / linux / u-boot-xlnx / buildroot 四个子模块）。
+   Download the complete V0.34 source from the official plutosdr-fw repository (`git clone --recursive`, then `git checkout v0.34`, including the hdl / linux / u-boot-xlnx / buildroot submodules).
+2. 用本仓库 `source/` 下的文件按相同的相对路径合并替换官方源码中的同名文件（或直接应用 `patches/plutosdr-fw-v0.34-to-V0.34B.patch`）。
+   Merge and replace the same-named files in the upstream tree with the files under `source/`, keeping identical relative paths (or simply apply `patches/plutosdr-fw-v0.34-to-V0.34B.patch`).
+3. 本仓库未涉及的文件一律使用官方原始 V0.34 源码，不做任何改动。最终工程 = 官方 V0.34 全量源码 + 本仓库的 10 个改动文件。
+   Every file not covered by this repository remains the original upstream V0.34 source with no changes at all. The final tree is: full upstream V0.34 source + the 10 modified files in this repository.
+
+> 请勿只下载本仓库就直接编译：缺少官方 V0.34 的其余源码与子模块时，无法完成综合与打包。
+>
+> Do not build from this repository alone: without the rest of the upstream V0.34 sources and submodules, synthesis and packaging cannot complete.
+
+### 5.2 本仓库内容 / Repository Contents
 
     V0.34B/
     ├─ README.md                     本文件 / this file: 产品介绍 + 工程总览 / product intro + project overview
@@ -123,7 +140,7 @@ Compared with upstream v0.34, V0.34B **modifies only 10 files**; everything else
     │  └─ plutosdr-fw-v0.34-to-V0.34B.patch   可直接 / ready for git apply 的统一补丁 / unified patch
     └─ LICENSE.md                    上游许可证说明 / upstream licenses（GPL / LGPL / BSD 等 / etc.）
 
-### 5.2 V0.34B 主要特性 / Key Features
+### 5.3 V0.34B 主要特性 / Key Features
 
 - **2R2T 双通道收发 / Dual-channel 2R2T**：HDL 的 axi_ad9361 为 `MODE_1R1T = 0`，设备树开启 `adi,2rx-2tx-mode-enable`，并修正 DDS 兼容串，使 TX2 / RX2 通道正常注册（官方 v0.34 默认只有第一通道）。HDL sets `MODE_1R1T = 0`, the device tree enables `adi,2rx-2tx-mode-enable` and the DDS compatible string is fixed so TX2 / RX2 register correctly (upstream v0.34 exposes only channel 1 by default).
 - **千兆以太网 / Gigabit Ethernet**：PS GEM0（MIO16～27，MDIO MIO52/53，PHY 复位 / reset MIO47）+ RTL8211E-VL，内核使能 MACB 与 Realtek PHY 驱动；相比 USB 2.0，2R2T 双通道可稳定获得约 10 MSPS 以上的采样吞吐。PS GEM0 + RTL8211E-VL with MACB and Realtek PHY drivers enabled; compared with USB 2.0, dual-channel 2R2T sustains above ~10 MSPS.
@@ -132,7 +149,7 @@ Compared with upstream v0.34, V0.34B **modifies only 10 files**; everything else
 - **40 MHz VC-TCXO 压控 / VC-TCXO tuning**：system_top 内嵌 DAC7311 的 16 位 SPI 状态机（`DAC_OUT` 可调），配合 GPS PPS 可做锁频；`en_vctcxo` / `en_vcc_plclk` / `clk_sel` / `en_fan` 由 PL 引出，方便后续软件扩展。system_top embeds a 16-bit DAC7311 SPI FSM (adjustable `DAC_OUT`) for GPS PPS frequency locking; `en_vctcxo` / `en_vcc_plclk` / `clk_sel` / `en_fan` are routed to the PL for future software control.
 - **调试串口规范 / Debug UART**：调试口改为 UART1（MIO48/49，接 FT2232HQ 通道 B），与板卡原理图一致。The debug port uses UART1 (MIO48/49, FT2232HQ channel B), matching the board schematic.
 
-### 5.3 快速开始 / Quick Start
+### 5.4 快速开始 / Quick Start
 
 详细步骤见文档 / See the docs for details.
 
