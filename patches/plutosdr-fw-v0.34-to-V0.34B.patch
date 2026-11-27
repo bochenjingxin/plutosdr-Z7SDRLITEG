@@ -779,6 +779,15 @@ diff --git a/linux/arch/arm/boot/dts/zynq-pluto-sdr.dtsi b/linux/arch/arm/boot/d
 index e936f48..95ccc41 100644
 --- a/linux/arch/arm/boot/dts/zynq-pluto-sdr.dtsi
 +++ b/linux/arch/arm/boot/dts/zynq-pluto-sdr.dtsi
+@@ -8,7 +8,7 @@
+ /include/ "zynq.dtsi"
+ 
+ / {
+-	model = "Analog Devices PlutoSDR Rev.A (Z7010/AD9363)";
++	model = "Z7SDRLITEG (XC7Z020-2CLG484I / AD936x)";
+ 	memory {
+ 		device_type = "memory";
+ 		reg = <0x00000000 0x20000000>;
 @@ -50,12 +50,23 @@
  };
  
@@ -814,27 +823,22 @@ index e936f48..95ccc41 100644
  			reg = <0x79024000 0x1000>;
  			clocks = <&adc0_ad9364 13>;
  			clock-names = "sampl_clk";
-@@ -195,7 +207,9 @@
+@@ -195,7 +207,12 @@
  		#size-cells = <0>;
  		#clock-cells = <1>;
- 		compatible = "adi,ad9363a";
+-		compatible = "adi,ad9363a";
 -
++		/* AD9361/AD9363/AD9364 共用 ad9361 驱动, 由 compatible 决定芯片 ID 分支:
++		 * 绑定 adi,ad9361 才能获得 70M-6G / 56M 带宽, 且不被强制 use_extclk
++		 */
++		compatible = "adi,ad9361";
 +		
 +		adi,2rx-2tx-mode-enable;   /* 新增 */
 +		
  		/* SPI Setup */
  		reg = <0>;
  		spi-cpha;
-@@ -219,7 +233,7 @@
- 		adi,pp-rx-swap-enable;
- 		adi,rx-frame-pulse-mode-enable;
- 
--		adi,xo-disable-use-ext-refclk-enable;
-+		//adi,xo-disable-use-ext-refclk-enable;
- 
- 		/* Enable CMOS Mode */
- 		adi,full-port-enable;
-@@ -423,3 +437,14 @@
+@@ -423,3 +440,14 @@
  
  	};
  };

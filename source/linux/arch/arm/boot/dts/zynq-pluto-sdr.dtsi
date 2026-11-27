@@ -10,7 +10,7 @@
 #include <dt-bindings/interrupt-controller/irq.h>
 
 / {
-	model = "Analog Devices PlutoSDR Rev.A (Z7010/AD9363)";
+	model = "Z7SDRLITEG (XC7Z020-2CLG484I / AD936x)";
 	memory {
 		device_type = "memory";
 		reg = <0x00000000 0x20000000>;
@@ -206,7 +206,10 @@
 		#address-cells = <1>;
 		#size-cells = <0>;
 		#clock-cells = <1>;
-		compatible = "adi,ad9363a";
+		/* AD9361/AD9363/AD9364 共用 ad9361 驱动, 由 compatible 决定芯片 ID 分支:
+		 * 绑定 adi,ad9361 才能获得 70M-6G / 56M 带宽, 且不被强制 use_extclk
+		 */
+		compatible = "adi,ad9361";
 		
 		adi,2rx-2tx-mode-enable;   /* 新增 */
 		
@@ -233,7 +236,7 @@
 		adi,pp-rx-swap-enable;
 		adi,rx-frame-pulse-mode-enable;
 
-		//adi,xo-disable-use-ext-refclk-enable;
+		adi,xo-disable-use-ext-refclk-enable;
 
 		/* Enable CMOS Mode */
 		adi,full-port-enable;

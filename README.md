@@ -98,7 +98,7 @@ Compared with upstream v0.34, V0.34B **modifies only 10 files**; everything else
 | 2 | `hdl/projects/pluto/system_bd.tcl` | HDL | PS7 封装 / package clg484、Bank0 3.3 V、UART1 → MIO48/49、使能 / enable SD0 + ENET0、DDR 32 位 / 32-bit |
 | 3 | `hdl/projects/pluto/system_constr.xdc` | HDL | 引脚约束按 CLG484 重写（LVCMOS25），新增时钟/DAC/使能类引脚 / pin constraints rewritten for CLG484, clock/DAC/enable pins added |
 | 4 | `hdl/projects/pluto/system_top.v` | HDL | 32 位 DDR 端口、新增 / 32-bit DDR ports, new clk/rst_n/DAC7311 三线 / three DAC lines，内嵌 DAC SPI 状态机 / embedded DAC SPI FSM |
-| 5 | `linux/arch/arm/boot/dts/zynq-pluto-sdr.dtsi` | Linux | 新增 / add GEM0 千兆网 / GbE、2R2T 使能 / enable、DDS 兼容串修正 / DDS compatible string fix、串口切换 / UART switch |
+| 5 | `linux/arch/arm/boot/dts/zynq-pluto-sdr.dtsi` | Linux | 兼容串改绑 / rebind `adi,ad9361`（放开 / unlocks 70 MHz–6 GHz）、新增 / add GEM0 千兆网 / GbE、2R2T 使能 / enable、DDS 兼容串修正 / DDS compatible string fix、串口切换 / UART switch |
 | 6 | `linux/arch/arm/configs/zynq_pluto_defconfig` | Linux | 使能 / enable CONFIG_MACB、CONFIG_REALTEK_PHY |
 | 7 | `u-boot-xlnx/configs/zynq_pluto_defconfig` | U-Boot | 使能 / enable CONFIG_CMD_MMC、CONFIG_ZYNQ_SDHCI |
 | 8 | `u-boot-xlnx/arch/arm/dts/zynq-pluto-sdr.dts` | U-Boot | 使能 / enable sdhci0（SD 启动 / SD boot） |
